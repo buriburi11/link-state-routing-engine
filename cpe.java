@@ -119,20 +119,21 @@ final class RoutingController {
      * See the linked HTML prompt in Canvas Modules for the full contract.
      */
     synchronized AuditRecord handle(TopologyEvent event) {
+        // Accept init once.
         if (event instanceof InitialTopology && initialized) {
             throw new IllegalStateException("Already Initialized");
         }
-
+        // Do not accept link changes before init.
         if (event instanceof LinkChange && !initialized) {
             throw new IllegalStateException("Topology not initialized");
         }
-
+        // Apply event to the graph
         if (event instanceof InitialTopology init) {
             graph.initialize(init.nodes(), init.links());
         } else if (event instanceof LinkChange change) {
             graph.change(change.a(), change.b(), change.up(), change.cost());
         }
-
+        // Capture snapshot and compute forwarding tables
         long accepted = System.nanoTime();
         GraphSnapshot snapshot = graph.snapshot();
 
@@ -145,7 +146,7 @@ final class RoutingController {
             Map<String, RouteEntry> table = builder.build(snapshot, paths);
             tables.put(root, table);
         }
-
+        // Build complete, publish snapshot
         long computeFinished = System.nanoTime();
 
         generation++;
@@ -178,9 +179,11 @@ final class ForwardingTableBuilder {
      * Do not mutate the inputs or previous results. See the P3 Prompt in Modules.
      */
     Map<String, RouteEntry> build(GraphSnapshot topology, ShortestPathResult paths) {
+        // Build a fresh unmodifiable table for paths.source().
         Map<String, RouteEntry> table = new TreeMap<>();
         String source = paths.source();
 
+        // Enumerate all known destinations, not just reachable distance-map keys.
         for (String dest: topology.adjacency().keySet()) {
             if (dest.equals(source)) {
                 table.put(dest, new RouteEntry(source, 0L, true)); 
